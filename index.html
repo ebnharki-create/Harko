@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HARKI PHONE - SMART SELECT</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root { --bg: #000; --card: #050505; --gold: #d4af37; }
+        body { background: var(--bg); color: white; font-family: sans-serif; padding: 10px; margin: 0; display: flex; flex-direction: column; align-items: center; }
+
+        .led-box {
+            position: relative; padding: 2px; border-radius: 15px;
+            background: linear-gradient(90deg, #ff0000, #ffea00, #00ff00, #00ffff, #0026ff, #ff00ff, #ff0000);
+            background-size: 400% 400%; animation: move-led 3s linear infinite;
+            margin-bottom: 12px; width: 100%; max-width: 480px;
+        }
+        @keyframes move-led { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
+
+        .inner { background: var(--card); border-radius: 13px; padding: 10px; }
+        .rgb-text {
+            font-size: 35px; font-family: monospace; font-weight: bold;
+            background: linear-gradient(to right, #ff0000, #00ff00, #00ffff, #ff00ff, #ff0000);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-size: 400% 400%; animation: move-led 3s linear infinite;
+            text-align: center; display: block;
+        }
+
+        .search-input { width: 100%; padding: 15px; border-radius: 15px; border: 2px solid var(--gold); background: #111; color: white; text-align: right; margin-bottom: 15px; box-shadow: 0 0 10px var(--gold); }
+
+        .section-title { color: var(--gold); font-size: 14px; margin-bottom: 5px; font-weight: bold; text-align: right; border-bottom: 1px solid #222; }
+        select, input { width: 100%; padding: 12px; margin: 4px 0; border-radius: 8px; border: 1px solid #222; background: #000; color: white; text-align: right; font-size: 14px; }
+        button { width: 100%; padding: 10px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; background: var(--gold); color: black; }
+
+        .list-area { margin-top: 5px; text-align: right; max-height: 80px; overflow-y: auto; font-size: 13px; color: #bbb; }
+        .item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dotted #222; }
+        .total { color: #00ff00; font-size: 16px; font-weight: bold; text-align: center; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="led-box"><div class="inner"><h1>HARKI PHONE</h1><div id="clock" class="rgb-text">00:00:00</div></div></div>
+
+    <input type="text" id="mainSearch" class="search-input" placeholder="🔍 لێرە بگەڕێ بۆ بەشەکان..." onkeyup="filterSections()">
+
+    <div id="main-grid" style="width:100%; max-width:480px;"></div>
+
+    <div style="width:100%; max-width:480px; padding: 20px 0 60px 0;">
+        <button onclick="generatePDF()" style="background:#1db954; color:white; padding:18px; font-size:18px;">داگرتنی ڕاپۆرتی گشتی 📄</button>
+        <button onclick="clearAll()" style="color:#444; background:none; border:none; width:100%; margin-top:15px; cursor:pointer;">سفرکردنەوە 🗑️</button>
+    </div>
+
+    <script>
+        const sections = [
+            {id: 'm1', t: '📱 فرۆشتنی مۆبایل', opts: ['iPhone 15 Pro','iPhone 14 Pro','S24 Ultra','S23 Ultra','Redmi Note 13','Infinix Note 40']},
+            {id: 'm2', t: '💰 کڕینی مۆبایل', opts: ['کڕین - iPhone','کڕین - Samsung','کڕین - Xiaomi','کڕین - Honor']},
+            {id: 'm3', t: '🔄 گۆڕینەوە (تەبدیل)', opts: ['تەبدیل ئایفۆن','تەبدیل ئەندرۆید']},
+            {id: 'm4', t: '📺 شاشە (ئەسڵی)', opts: ['شاشە 11 Pro','شاشە 12 Pro','شاشە 13 Pro','شاشە S23','شاشەی ئەسڵی شریکە']},
+            {id: 'm5', t: '📺 شاشە (کۆپی)', opts: ['شاشە OLED','شاشە Incell','شاشە TFT']},
+            {id: 'm6', t: '🔋 پاتری iPhone', opts: ['پاتری 11','پاتری 12','پاتری 13','پاتری 14','پاتری ئەسڵی']},
+            {id: 'm7', t: '🔋 پاتری Android', opts: ['پاتری Samsung','پاتری Mi','پاتری Infinix']},
+            {id: 'm8', t: '💎 گۆڕینی گلاس (جام)', opts: ['گلاس ئایفۆن','گلاس ئەندرۆید','گلاس کاتژمێر']},
+            {id: 'm9', t: '🛠️ چاککردنی بۆرد', opts: ['کێشەی ئایسی شەحن','کێشەی وایفای','چاککردنی بیسباند']},
+            {id: 'm10', t: '📷 کامێرای پاشەوە', opts: ['کامێرا ئایفۆن','کامێرا ئەندرۆید']},
+            {id: 'm11', t: '📷 کامێرای پێشەوە', opts: ['کامێرا سێڵفی','سێنسەری فەیس ئایدی']},
+            {id: 'm12', t: '🔌 شوێن شەحن', opts: ['گۆڕینی فلات','چاککردنی فلات','گۆڕینی سوکێت']},
+            {id: 'm13', t: '💻 ئایکلۆد (بایپاس)', opts: ['Bypass Hello','Bypass Passcode','Remove iCloud']},
+            {id: 'm14', t: '⚙️ سۆفتوێر و فۆرمات', opts: ['فۆرماتی گشتی','داگرتنی سیستم','چارەسەری لۆگۆ']},
+            {id: 'm15', t: '🔓 لابردنی FRP', opts: ['FRP Samsung','FRP Huawei','FRP Xiaomi']},
+            {id: 'm16', t: '🔌 شەحن و کێبڵ', opts: ['شەحنی ٢٠ واتی','کێبڵی ئەسڵی','شەحنی سەیارە']},
+            {id: 'm17', t: '🎒 بەرگی مۆبایل', opts: ['کەڤەر سیلیکۆن','کەڤەر مەگ سەیف','کەڤەر شەفاف']},
+            {id: 'm18', t: '🛡️ درع و جام', opts: ['درع نانۆ','درع سیرامیک','درع زیپ']},
+            {id: 'm19', t: '🎧 ئێیرپۆد و بیستۆک', opts: ['Airpods Pro 2','Airpods 3','سەماعەی تەل']},
+            {id: 'm20', t: '⌚ کاتژمێری زیرەک', opts: ['Apple Watch','Ultra Watch','Smart Band']},
+            {id: 'm21', t: '🕹️ دەسکی یاری', opts: ['دەسکی پەبجی','دەسکی PS5','فێنی مۆبایل']},
+            {id: 'm22', t: '💳 کارتی ئاسیا', opts: ['٥٠٠٠','١٠٠٠٠','١٥٠٠٠','٢٥٠٠٠','کارتی فۆڕجی']},
+            {id: 'm23', t: '💳 کارتی کۆڕەک', opts: ['٥٠٠٠','١٠٠٠٠','١٥٠٠٠','٢٥٠٠٠','باڵانس']},
+            {id: 'm24', t: '🎮 یووسی و پۆبجی', opts: ['٣٢٥ یووسی','٦٦٠ یووسی','١٨٠٠ یووسی']},
+            {id: 'm25', t: '📡 فاستلینک و فایبەر', opts: ['کارت ٥٠٠٠','کارت ١٠٠٠٠','ئیشتراکی مانگانە']},
+            {id: 'm26', t: '⚡ وەسڵی کارەبا', opts: ['پارەی کارەبا','پارەی مۆلیدە']},
+            {id: 'm27', t: '🚩 قەرزارەکان', opts: ['قەرزی مۆبایل','قەرزی چاککردنەوە','قەرزی کارت']},
+            {id: 'm28', t: '💸 خەرجی دوکان', opts: ['خواردن و چای','کرێی دوکان','نەسریە']},
+            {id: 'm29', t: '🛠️ چاککردنی مەکینە', opts: ['چاککردنی لاپتۆپ','چاککردنی ئایپاد']},
+            {id: 'm30', t: '🛍️ کڕینی کەلوپەل', opts: ['کڕینی پارچە','کڕینی ئیکسسوارات']}
+        ];
+
+        const grid = document.getElementById('main-grid');
+        sections.forEach(s => {
+            let options = s.opts.map(o => `<option value="${o}">${o}</option>`).join('');
+            grid.innerHTML += `
+                <div class="led-box section-card">
+                    <div class="inner">
+                        <div class="section-title">${s.t}</div>
+                        <select id="${s.id}-n">${options}<option value="custom">-- هیتر --</option></select>
+                        <input type="number" id="${s.id}-p" placeholder="نرخ بە دینار">
+                        <button onclick="addItem('${s.id}')">تۆمارکردن</button>
+                        <div id="${s.id}-l" class="list-area"></div>
+                        <div id="${s.id}-t" class="total">0 IQD</div>
+                    </div>
+                </div>`;
+        });
+
+        function filterSections() {
+            let input = document.getElementById('mainSearch').value.toLowerCase();
+            let cards = document.getElementsByClassName('section-card');
+            for (let card of cards) {
+                card.style.display = card.innerText.toLowerCase().includes(input) ? "block" : "none";
+            }
+        }
+
+        function updateClock() { document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-GB'); }
+        setInterval(updateClock, 1000); updateClock();
+
+        function addItem(id) {
+            let n = document.getElementById(id+'-n').value;
+            let p = document.getElementById(id+'-p').value;
+            if(!p) return;
+            let d = JSON.parse(localStorage.getItem('h31_'+id) || "[]");
+            d.push({ n, p: parseInt(p), t: new Date().toLocaleTimeString() });
+            localStorage.setItem('h31_'+id, JSON.stringify(d));
+            document.getElementById(id+'-p').value = ""; render();
+        }
+
+        function render() {
+            sections.forEach(s => {
+                let d = JSON.parse(localStorage.getItem('h31_'+s.id) || "[]");
+                let l = document.getElementById(s.id+'-l');
+                let tD = document.getElementById(s.id+'-t');
+                let total = 0; l.innerHTML = "";
+                d.forEach((item, i) => {
+                    total += item.p;
+                    l.innerHTML += `<div class="item"><span style="color:red;cursor:pointer;" onclick="del('${s.id}',${i})">🗑️</span><span>${item.p.toLocaleString()}</span><span>${item.n}</span></div>`;
+                });
+                tD.innerText = total.toLocaleString() + " IQD";
+            });
+        }
+
+        function del(id, i) {
+            let d = JSON.parse(localStorage.getItem('h31_'+id));
+            d.splice(i,1); localStorage.setItem('h31_'+id, JSON.stringify(d)); render();
+        }
+
+        function generatePDF() {
+            const { jsPDF } = window.jspdf; const doc = new jsPDF();
+            doc.text("HARKI PHONE - MASTER REPORT", 10, 10);
+            let y = 20;
+            sections.forEach(s => {
+                let d = JSON.parse(localStorage.getItem('h31_'+s.id) || "[]");
+                if(d.length > 0) {
+                    doc.text("--- " + s.t + " ---", 10, y); y += 10;
+                    d.forEach(item => { doc.text(`${item.n}: ${item.p.toLocaleString()} IQD`, 15, y); y += 8; if(y>280){doc.addPage(); y=20;} });
+                }
+            });
+            doc.save("Report.pdf");
+        }
+
+        function clearAll() { if(confirm("سفر بکرێتەوە؟")) { sections.forEach(s => localStorage.removeItem('h31_'+s.id)); render(); } }
+        window.onload = render;
+    </script>
+</body>
+</html>
